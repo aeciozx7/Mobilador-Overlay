@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobilador Overlay com Controle de Tamanho</title>
+    <style>
+        html, body { 
+            margin: 0; 
+            padding: 0;
+            background: transparent !important; 
+            overflow: hidden; 
+            font-family: Arial, sans-serif; 
+        }
+        
+        /* Container principal com suporte a zoom via CSS Variables */
+        .overlay-container {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            --zoom: 1; /* Valor padrão do tamanho (1 = 100%) */
+        }
+
+        /* Barra de controle de tamanho que você pode ocultar */
+        .size-control-panel {
+            background: rgba(0, 0, 0, 0.8);
+            padding: 8px 12px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 1px solid #333;
+            width: fit-content;
+        }
+
+        .size-control-panel label {
+            color: #fff;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .size-slider {
+            accent-color: #00ff88;
+            cursor: pointer;
+        }
+
+        /* Botão para sumir com a barra de ajuste e não atrapalhar no jogo */
+        .hide-btn {
+            background: #333;
+            color: #fff;
+            border: none;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+
+        /* Área do teclado e mouse que sofre a alteração de tamanho */
+        .overlay-content {
+            display: flex;
+            align-items: flex-start;
+            gap: 20px;
+            transform: scale(var(--zoom));
+            transform-origin: bottom left; /* Garante que ele cresça a partir do canto inferior esquerdo */
+            transition: transform 0.1s ease;
+        }
+
+        /* Teclado */
+        .keyboard-container {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .row { display: flex; gap: 4px; }
+        
+        .key {
+            width: 45px;
+            height: 45px;
+            background: #111111;
+            color: #ffffff;
+            border-radius: 6px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: 16px;
+            text-transform: lowercase;
+            user-select: none;
+        }
+
+        .row-numbers { padding-left: 50px; }
+        .k-tab { width: 60px; }
+        .k-caps { width: 68px; }
+        .k-shift { width: 85px; }
+        .k-ctrl { width: 65px; }
+        .k-alt { width: 65px; }
+        .k-space { width: 110px; }
+
+        /* Mouse Gamer */
+        .mouse-body {
+            width: 110px;
+            height: 200px;
+            background: #161616;
+            border-radius: 50px 50px 45px 45px;
+            position: relative;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+
+        .mouse-buttons { display: flex; width: 100%; height: 45px; }
+        .m-btn { flex: 1; background: transparent; }
+        .m-left { border-right: 1px solid #222; }
+
+        .scroll-wheel {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 10px;
+            height: 25px;
+            background: #333;
+            border: 1px solid #555;
+            border-radius: 3px;
+        }
+
+        .mouse-click-indicator {
+            position: absolute;
+            bottom: 25px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 65px;
+            height: 65px;
+            border: 4px solid #ffffff;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .mouse-dot { width: 14px; height: 14px; background: #ffffff; border-radius: 50%; }
+
+        /* Estados Ativos */
+        .key.active { background: #ffffff !important; color: #000000 !important; }
+        .m-btn.active { background: rgba(255, 255, 255, 0.3); }
+        .mouse-body.click-active .mouse-click-indicator { background: #ffffff; }
+        .mouse-body.click-active .mouse-dot { background: #000000; }
+    </style>
+</head>
+<body>
+
+<div class="overlay-container" id="main-container">
+    <!-- Barra de Controle de Tamanho (Fica em cima do overlay) -->
+    <div class="size-control-panel" id="control-panel">
+        <label>Tamanho:</label>
+        <input type="range" class="size-slider" id="size-slider" min="0.5" max="2.0" step="0.1" value="1.0">
+        <button class="hide-btn" onclick="togglePanel()">Ocultar Ajuste</button>
+    </div>
+
+    <!-- Conteúdo do Overlay que muda de tamanho -->
+    <div class="overlay-content" id="overlay-content">
+        <!-- Teclado -->
+        <div class="keyboard-container">
+            <div class="row row-numbers">
+                <div class="key" id="key-1">1</div>
+                <div class="key" id="key-2">2</div>
+                <div class="key" id="key-3">3</div>
+                <div class="key" id="key-4">4</div>
+                <div class="key" id="key-5">5</div>
+            </div>
+            <div class="row">
+                <div class="key k-tab" id="key-tab">tab</div>
+                <div class="key" id="key-q">q</div>
+                <div class="key" id="key-w">w</div>
+                <div class="key" id="key-e">e</div>
+                <div class="key" id="key-r">r</div>
+                <div class="key" id="key-t">t</div>
+            </div>
+            <div class="row">
+                <div class="key k-caps" id="key-capslock">caps lk</div>
+                <div class="key" id="key-a">a</div>
+                <div class="key" id="key-s">s</div>
+                <div class="key" id="key-d">d</div>
+                <div class="key" id="key-f">f</div>
+                <div class="key" id="key-g">g</div>
+            </div>
+            <div class="row">
+                <div class="key k-shift" id="key-shift">shift</div>
+                <div class="key" id="key-z">z</div>
+                <div class="key" id="key-x">x</div>
+                <div class="key" id="key-c">c</div>
+                <div class="key" id="key-v">v</div>
+            </div>
+            <div class="row">
+                <div class="key k-ctrl" id="key-control">ctrl</div>
+                <div class="key k-alt" id="key-alt">alt</div>
+                <div class="key k-space" id="key- "></div>
+            </div>
+        </div>
+
+        <!-- Mouse -->
+        <div class="mouse-body" id="mouse-base">
+            <div class="mouse-buttons">
+                <div class="m-btn m-left" id="m-0"></div>
+                <div class="m-btn m-right" id="m-2"></div>
+            </div>
+            <div class="scroll-wheel"></div>
+            <div class="mouse-click-indicator">
+                <div class="mouse-dot"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Controle Dinâmico do Tamanho (Slider)
+    const slider = document.getElementById('size-slider');
+    const content = document.getElementById('overlay-content');
+    
+    slider.addEventListener('input', (e) => {
+        content.style.setProperty('--zoom', e.target.value);
+    });
+
+    // Função para esconder a barra de ajuste para não atrapalhar a gameplay
+    function togglePanel() {
+        const panel = document.getElementById('control-panel');
+        panel.style.display = 'none';
+        
+        // Cria um pequeno botão discreto de engrenagem caso queira reajustar depois
+        const openBtn = document.createElement('button');
+        openBtn.innerText = "⚙️";
+        openBtn.style = "position:fixed; top:5px; left:5px; background:rgba(0,0,0,0.6); border:none; border-radius:50%; width:30px; height:30px; color:white; cursor:pointer; font-size:14px; z-index:9999;";
+        openBtn.onclick = function() {
+            panel.style.display = 'flex';
+            openBtn.remove();
+        };
+        document.body.appendChild(openBtn);
+    }
+
+    // Mapeamento de Teclas
+    const keyMap = {};
+    document.querySelectorAll('[id^="key-"]').forEach(el => {
+        keyMap[el.id.replace('key-', '')] = el;
+    });
+
+    window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if (key === 'tab' || key === 'alt') e.preventDefault();
+        if (keyMap[key]) keyMap[key].classList.add('active');
+    });
+
+    window.addEventListener('keyup', (e) => {
+        const key = e.key.toLowerCase();
+        if (keyMap[key]) keyMap[key].classList.remove('active');
+    });
+
+    // Cliques do Mouse
+    const mouseBase = document.getElementById('mouse-base');
+    window.addEventListener('mousedown', (e) => {
+        const btn = document.getElementById(`m-${e.button}`);
+        if (btn) btn.classList.add('active');
+        if (e.button === 0) mouseBase.classList.add('click-active');
+    });
+
+    window.addEventListener('mouseup', (e) => {
+        const btn = document.getElementById(`m-${e.button}`);
+        if (btn) btn.classList.remove('active');
+        if (e.button === 0) mouseBase.classList.remove('click-active');
+    });
+
+    window.addEventListener('contextmenu', e => e.preventDefault());
+</script>
+
+</body>
+</html>
+<!-- BOTÃO FIXO -->
+<button id="overlay-toggle">🟢</button>
+
+<style>
+#overlay-toggle{
+    position:fixed;
+    top:15px;
+    right:15px;
+    width:50px;
+    height:50px;
+    border-radius:50%;
+    border:none;
+    background:#00ff88;
+    color:#000;
+    font-size:22px;
+    font-weight:bold;
+    z-index:999999;
+    cursor:pointer;
+    box-shadow:0 0 15px #00ff88;
+}
+
+.overlay-hidden{
+    display:none !important;
+}
+</style>
+
+<script>
+const toggleBtn = document.getElementById("overlay-toggle");
+const overlay = document.getElementById("main-container");
+
+let ativo = true;
+
+toggleBtn.addEventListener("click", () => {
+    ativo = !ativo;
+
+    if(ativo){
+        overlay.classList.remove("overlay-hidden");
+        toggleBtn.innerHTML = "🟢";
+    }else{
+        overlay.classList.add("overlay-hidden");
+        toggleBtn.innerHTML = "⚫";
+    }
+});
+</script><script>
+// ===== CONTROLE DE TAMANHO =====
+const slider = document.getElementById('size-slider');
+const content = document.getElementById('overlay-content');
+
+slider.addEventListener('input', (e) => {
+    content.style.setProperty('--zoom', e.target.value);
+});
+
+// ===== OCULTAR PAINEL =====
+function togglePanel() {
+    const panel = document.getElementById('control-panel');
+    panel.style.display = 'none';
+
+    const openBtn = document.createElement('button');
+
+    openBtn.innerText = "⚙️";
+
+    openBtn.style = `
+        position:fixed;
+        top:5px;
+        left:5px;
+        width:35px;
+        height:35px;
+        border:none;
+        border-radius:50%;
+        background:rgba(0,0,0,0.7);
+        color:white;
+        z-index:999999;
+        font-size:16px;
+    `;
+
+    openBtn.onclick = () => {
+        panel.style.display = 'flex';
+        openBtn.remove();
+    };
+
+    document.body.appendChild(openBtn);
+}
+
+// ===== MAPA DE TECLAS =====
+const keyMap = {};
+
+document.querySelectorAll('[id^="key-"]').forEach(el => {
+    keyMap[el.id.replace('key-', '')] = el;
+});
+
+window.addEventListener('keydown', (e) => {
+    const key = e.key.toLowerCase();
+
+    if(keyMap[key]){
+        keyMap[key].classList.add('active');
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    const key = e.key.toLowerCase();
+
+    if(keyMap[key]){
+        keyMap[key].classList.remove('active');
+    }
+});
+
+// ===== CLIQUES DO MOUSE =====
+const mouseBase = document.getElementById('mouse-base');
+
+window.addEventListener('mousedown', (e) => {
+    const btn = document.getElementById(`m-${e.button}`);
+
+    if(btn) btn.classList.add('active');
+
+    if(e.button === 0){
+        mouseBase.classList.add('click-active');
+    }
+});
+
+window.addEventListener('mouseup', (e) => {
+    const btn = document.getElementById(`m-${e.button}`);
+
+    if(btn) btn.classList.remove('active');
+
+    if(e.button === 0){
+        mouseBase.classList.remove('click-active');
+    }
+});
+
+// ===== BOTÃO SOBREPOR =====
+const toggleBtn = document.createElement("button");
+
+toggleBtn.id = "overlay-toggle";
+toggleBtn.innerHTML = "🟢";
+
+toggleBtn.style = `
+    position:fixed;
+    top:15px;
+    right:15px;
+    width:50px;
+    height:50px;
+    border:none;
+    border-radius:50%;
+    background:#00ff88;
+    color:black;
+    font-size:22px;
+    z-index:999999;
+    box-shadow:0 0 15px #00ff88;
+`;
+
+document.body.appendChild(toggleBtn);
+
+const overlay = document.getElementById("main-container");
+
+let ativo = true;
+
+toggleBtn.onclick = () => {
+    ativo = !ativo;
+
+    if(ativo){
+        overlay.style.display = "flex";
+        toggleBtn.innerHTML = "🟢";
+    } else {
+        overlay.style.display = "none";
+        toggleBtn.innerHTML = "⚫";
+    }
+};
+
+// ===== OVERLAY FLUTUANTE =====
+const container = document.getElementById("main-container");
+
+let isDragging = false;
+let offsetX = 0;
+let offsetY = 0;
+
+container.addEventListener("touchstart", (e) => {
+    isDragging = true;
+
+    offsetX = e.touches[0].clientX - container.offsetLeft;
+    offsetY = e.touches[0].clientY - container.offsetTop;
+});
+
+document.addEventListener("touchmove", (e) => {
+    if(!isDragging) return;
+
+    container.style.left =
+        (e.touches[0].clientX - offsetX) + "px";
+
+    container.style.top =
+        (e.touches[0].clientY - offsetY) + "px";
+});
+
+document.addEventListener("touchend", () => {
+    isDragging = false;
+});
+
+// ===== MOUSE PC =====
+container.addEventListener("mousedown", (e) => {
+    isDragging = true;
+
+    offsetX = e.clientX - container.offsetLeft;
+    offsetY = e.clientY - container.offsetTop;
+});
+
+document.addEventListener("mousemove", (e) => {
+    if(!isDragging) return;
+
+    container.style.left =
+        (e.clientX - offsetX) + "px";
+
+    container.style.top =
+        (e.clientY - offsetY) + "px";
+});
+
+document.addEventListener("mouseup", () => {
+    isDragging = false;
+});
+
+window.addEventListener('contextmenu', e => e.preventDefault());
+</script>
